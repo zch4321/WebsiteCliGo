@@ -1,35 +1,57 @@
 # mdnsmap
 
-`mdnsmap` is a Go CLI that queries FOFA for mDNS assets in an IPv4 CIDR, parses
-DNS-SD/mDNS banners, filters the parsed services by port, and prints the
-result as text or JSON.
+`mdnsmap` is a Go CLI that discovers mDNS/DNS-SD assets, filters parsed
+services by IPv4 CIDR and service port, and prints the result as text or JSON.
+It defaults to local multicast mDNS scanning and also keeps an optional FOFA
+query mode.
 
 ## Requirements
 
 - Go 1.24 or newer for local builds. The module target remains `go 1.24`.
-- FOFA API credentials in `FOFA_EMAIL` and `FOFA_KEY`, or passed with
-  `-fofa-email` and `-fofa-key`.
+- Local mode does not need FOFA credentials.
+- FOFA mode requires `FOFA_EMAIL` and `FOFA_KEY`, or `-fofa-email` and
+  `-fofa-key`.
 
 ## Usage
 
 ```bash
 go run . -cidr 192.168.1.0/24 -ports 80,445,5000-5010
 go run . -cidr 192.168.1.0/24 -ports 5000 -format json
+go run . -mode fofa -cidr 192.168.1.0/24 -ports 5000
 ```
 
 Useful flags:
 
 ```text
 -cidr          IPv4 CIDR to query
+-mode          local or fofa; default local
 -ports         Service ports to include, for example 80,445,5000-5010
 -format        text or json
--limit         Maximum FOFA records to process
+-limit         Maximum assets or FOFA records to process
 -page-size     FOFA page size
 -max-pages     Maximum FOFA pages to fetch
 -timeout       Overall request timeout
 -fofa-email    FOFA email
 -fofa-key      FOFA API key
 ```
+
+## Local Mode
+
+Local mode sends DNS-SD/mDNS queries to `224.0.0.251:5353`:
+
+- `_services._dns-sd._udp.local` PTR service enumeration
+- common fallback service PTR queries such as `_http._tcp.local`,
+  `_smb._tcp.local`, `_workstation._tcp.local`, `_qdiscover._tcp.local`,
+  `_device-info._tcp.local`, and `_afpovertcp._tcp.local`
+- SRV/TXT queries for discovered instances
+- A/AAAA queries for discovered hosts
+
+The final output is filtered by:
+
+- IPv4 address contained in `-cidr`
+- SRV service port contained in `-ports`
+
+## FOFA Mode
 
 The FOFA query is:
 

@@ -20,6 +20,8 @@ var errHelp = errors.New("help requested")
 
 type Config struct {
 	CIDR         string
+	Network      *net.IPNet
+	Mode         string
 	Ports        PortSet
 	PortSpec     string
 	Format       string
@@ -42,9 +44,10 @@ func ParseConfig(args []string, stderr io.Writer, getenv func(string) string) (C
 	fs := flag.NewFlagSet("mdnsmap", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&cfg.CIDR, "cidr", "", "IPv4 CIDR to query, for example 192.168.1.0/24")
+	fs.StringVar(&cfg.Mode, "mode", "local", "scan mode: local or fofa")
 	fs.StringVar(&cfg.PortSpec, "ports", "", "service ports to include, for example 80,445,5000-5010")
 	fs.StringVar(&cfg.Format, "format", "text", "output format: text or json")
-	fs.IntVar(&cfg.Limit, "limit", 100, "maximum FOFA records to process")
+	fs.IntVar(&cfg.Limit, "limit", 100, "maximum assets or FOFA records to process")
 	fs.IntVar(&cfg.PageSize, "page-size", 100, "FOFA page size")
 	fs.IntVar(&cfg.MaxPages, "max-pages", 5, "maximum FOFA pages to fetch")
 	fs.DurationVar(&cfg.Timeout, "timeout", 15*time.Second, "overall request timeout")
@@ -54,10 +57,10 @@ func ParseConfig(args []string, stderr io.Writer, getenv func(string) string) (C
 	fs.StringVar(&cfg.Fields, "fields", defaultFields, "FOFA fields to request")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "Usage:")
-		fmt.Fprintln(fs.Output(), "  mdnsmap -cidr 192.168.1.0/24 -ports 80,445,5000-5010 [-format text|json]")
+		fmt.Fprintln(fs.Output(), "  mdnsmap -cidr 192.168.1.0/24 -ports 80,445,5000-5010 [-mode local|fofa] [-format text|json]")
 		fmt.Fprintln(fs.Output())
 		fmt.Fprintln(fs.Output(), "Environment:")
-		fmt.Fprintln(fs.Output(), "  FOFA_EMAIL and FOFA_KEY may be used instead of -fofa-email and -fofa-key.")
+		fmt.Fprintln(fs.Output(), "  FOFA_EMAIL and FOFA_KEY are only required for -mode fofa.")
 		fmt.Fprintln(fs.Output())
 		fs.PrintDefaults()
 	}
@@ -78,6 +81,12 @@ func ParseConfig(args []string, stderr io.Writer, getenv func(string) string) (C
 	}
 	if ip.To4() == nil || network.IP.To4() == nil {
 		return Config{}, errors.New("-cidr must be an IPv4 CIDR")
+	}
+	cfg.Network = network
+
+	cfg.Mode = strings.ToLower(strings.TrimSpace(cfg.Mode))
+	if cfg.Mode != "local" && cfg.Mode != "fofa" {
+		return Config{}, errors.New("-mode must be local or fofa")
 	}
 
 	if strings.TrimSpace(cfg.PortSpec) == "" {
@@ -104,17 +113,19 @@ func ParseConfig(args []string, stderr io.Writer, getenv func(string) string) (C
 	if cfg.Timeout <= 0 {
 		return Config{}, errors.New("-timeout must be greater than zero")
 	}
-	if strings.TrimSpace(cfg.FOFAEmail) == "" {
-		return Config{}, errors.New("FOFA email is required; set FOFA_EMAIL or pass -fofa-email")
-	}
-	if strings.TrimSpace(cfg.FOFAKey) == "" {
-		return Config{}, errors.New("FOFA API key is required; set FOFA_KEY or pass -fofa-key")
-	}
 	if strings.TrimSpace(cfg.FOFAEndpoint) == "" {
 		return Config{}, errors.New("-fofa-endpoint is required")
 	}
 	if strings.TrimSpace(cfg.Fields) == "" {
 		return Config{}, errors.New("-fields is required")
+	}
+	if cfg.Mode == "fofa" {
+		if strings.TrimSpace(cfg.FOFAEmail) == "" {
+			return Config{}, errors.New("FOFA email is required in fofa mode; set FOFA_EMAIL or pass -fofa-email")
+		}
+		if strings.TrimSpace(cfg.FOFAKey) == "" {
+			return Config{}, errors.New("FOFA API key is required in fofa mode; set FOFA_KEY or pass -fofa-key")
+		}
 	}
 
 	return cfg, nil
